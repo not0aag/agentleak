@@ -118,7 +118,7 @@ func scanFrom(path string, offset int64, fn func(Finding)) (int64, error) {
 	if err != nil {
 		return offset, err
 	}
-	if head, _ := r.Peek(8192); isBinary(head) {
+	if head, _ := r.Peek(8192); isBinaryFile(path, head) {
 		return offset, nil
 	}
 	offset = r.start

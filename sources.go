@@ -170,6 +170,16 @@ func matchPath(p string) []string {
 	return found
 }
 
+// textLogExts are plain-text log extensions where a stray NUL byte should not
+// hide secrets from scan or fix.
+var textLogExts = map[string]bool{
+	".jsonl": true,
+	".json":  true,
+	".log":   true,
+	".md":    true,
+	".txt":   true,
+}
+
 // isBinary reports a NUL byte in the first 8 KB: images, sqlite, archives.
 // UTF-16 text is full of them, so newLogReader decodes it first.
 func isBinary(head []byte) bool {
@@ -177,6 +187,23 @@ func isBinary(head []byte) bool {
 		head = head[:8192]
 	}
 	return bytes.IndexByte(head, 0) >= 0
+}
+
+// isBinaryFile reports whether a file whose first bytes are head should be
+// skipped as binary. Known text log extensions tolerate sparse stray NUL bytes,
+// while files dense with NUL bytes (such as UTF-16 without a BOM) and non-text
+// files with any NUL byte are treated as binary.
+func isBinaryFile(path string, head []byte) bool {
+	if !isBinary(head) {
+		return false
+	}
+	if !textLogExts[strings.ToLower(filepath.Ext(path))] {
+		return true
+	}
+	if len(head) > 8192 {
+		head = head[:8192]
+	}
+	return bytes.Count(head, []byte{0})*4 >= len(head)
 }
 
 func contains(xs []string, x string) bool {

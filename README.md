@@ -171,7 +171,7 @@ The agents' own login files (`auth.json`, `.credentials.json`, `oauth_creds.json
 - If the first part of a wrapped key already matches a detection rule, only that part is detected and redacted; the remaining characters may stay in the log.
 - Claude Code's `file-history` is scanned but not redacted: `/rewind` restores your files from it, so a redacted copy would overwrite the real file.
 - Chat databases (Cursor, Codex, opencode) are scanned but not redacted: changing them while the agent runs could damage your chats. `fix` lists them; delete those chats in the agent. Plain-text transcripts are redacted like any other log.
-- UTF-16 files without a byte order mark are taken for binary files and skipped.
+- Binary files (including UTF-16 files without a byte order mark and compressed archives) are skipped and reported in the scan summary rather than counted as scanned. Plain-text logs (`.jsonl`, `.json`, `.log`, `.md`, `.txt`) with a few stray NUL bytes are still scanned and safely redacted.
 - Codex's diagnostic database (`logs_*.sqlite`) is not scanned.
 - Don't publish a `--json` report. The fingerprint, length and first characters are enough to guess a short password; long random keys are safe.
 - Redacting from one finding rewrites the whole file, so other secrets in the same file are redacted too.

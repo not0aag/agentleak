@@ -47,7 +47,7 @@ func RedactFile(path string) (int, error) {
 		in.Close()
 		return 0, err
 	}
-	if head, _ := r.Peek(8192); isBinary(head) {
+	if head, _ := r.Peek(8192); isBinaryFile(path, head) {
 		in.Close()
 		return 0, nil
 	}

@@ -295,8 +295,8 @@ func TestScanGroupsOneSecretAcrossFiles(t *testing.T) {
 	write(t, dir, "img.bin", "PNG\x00\x00"+fakeGitHub)
 
 	leaks, scanned, _ := Scan([]File{{"Claude Code", a, 1}, {"Codex", b, 1}, {"Codex", filepath.Join(dir, "img.bin"), 1}})
-	if scanned != 3 {
-		t.Errorf("scanned %d files, want 3", scanned)
+	if scanned != 2 {
+		t.Errorf("scanned %d files, want 2 (binary file skipped)", scanned)
 	}
 	if len(leaks) != 2 {
 		t.Fatalf("got %d leaks, want 2 (one GitHub, one AWS): %+v", len(leaks), leaks)

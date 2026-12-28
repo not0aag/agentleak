@@ -26,20 +26,27 @@ type Leak struct {
 
 // ScanFile streams one file line by line and calls fn for every finding.
 func ScanFile(path string, fn func(f Finding)) error {
+	_, err := scanFile(path, fn)
+	return err
+}
+
+// scanFile streams one file line by line and calls fn for every finding.
+// skipped is true when the file was skipped as binary.
+func scanFile(path string, fn func(f Finding)) (skipped bool, err error) {
 	fh, err := os.Open(path)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer fh.Close()
 	r, err := newLogReader(fh, 0)
 	if err != nil {
-		return err
+		return false, err
 	}
-	if head, _ := r.Peek(8192); isBinary(head) {
+	if head, _ := r.Peek(8192); isBinaryFile(path, head) {
 		if isChatDB(path) && bytes.HasPrefix(head, sqliteMagic) {
-			return scanChatDB(path, fn)
+			return false, scanChatDB(path, fn)
 		}
-		return nil
+		return true, nil
 	}
 	var prev []byte
 	var own, ord []Finding
@@ -65,14 +72,14 @@ func ScanFile(path string, fn func(f Finding)) error {
 			for _, f := range kept {
 				fn(f)
 			}
-			return err
+			return false, err
 		}
 	}
 	kept, _ := planRecord(prev, own, nil, cursor)
 	for _, f := range kept {
 		fn(f)
 	}
-	return nil
+	return false, nil
 }
 
 // planRecord decides which findings apply to one record. own are the record's
@@ -152,8 +159,15 @@ func Scan(files []File) (leaks []*Leak, scanned int, size int64) {
 
 // ScanWithErrors checks every file, groups findings by secret, and returns any
 // files that could not be read. Files deleted between listing and reading are
-// ignored.
+// ignored. Files skipped as binary are not counted in scanned or size.
 func ScanWithErrors(files []File) (leaks []*Leak, scanned int, size int64, readErrs []ReadError) {
+	leaks, scanned, _, size, readErrs = scanFiles(files)
+	return leaks, scanned, size, readErrs
+}
+
+// scanFiles checks every file, groups findings by secret, and returns counts of
+// scanned and binary-skipped files along with any read errors.
+func scanFiles(files []File) (leaks []*Leak, scanned, skipped int, size int64, readErrs []ReadError) {
 	byKey := map[string]*Leak{}
 	for _, file := range files {
 		info, err := os.Stat(file.Path)
@@ -163,7 +177,7 @@ func ScanWithErrors(files []File) (leaks []*Leak, scanned int, size int64, readE
 			}
 			continue
 		}
-		err = ScanFile(file.Path, func(f Finding) {
+		bin, err := scanFile(file.Path, func(f Finding) {
 			key := fingerprint([]byte(f.Value))
 			l := byKey[key]
 			if l == nil {
@@ -183,6 +197,10 @@ func ScanWithErrors(files []File) (leaks []*Leak, scanned int, size int64, readE
 			}
 			continue
 		}
+		if bin {
+			skipped++
+			continue
+		}
 		scanned++
 		size += file.Size
 	}
@@ -195,7 +213,7 @@ func ScanWithErrors(files []File) (leaks []*Leak, scanned int, size int64, readE
 		}
 		return leaks[i].LastSeen.After(leaks[j].LastSeen)
 	})
-	return leaks, scanned, size, readErrs
+	return leaks, scanned, skipped, size, readErrs
 }
 
 func addOnce(xs []string, x string) []string {

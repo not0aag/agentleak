@@ -109,7 +109,7 @@ func runScan(home string, extra []string, asJSON bool) int {
 func runScanTo(home string, extra []string, asJSON bool, stdout, stderr io.Writer) int {
 	start := time.Now()
 	files, discErrs := DiscoverWithErrors(home, extra)
-	leaks, scanned, size, scanErrs := ScanWithErrors(files)
+	leaks, scanned, skipped, size, scanErrs := scanFiles(files)
 	readErrs := append(discErrs, scanErrs...)
 	printReadErrors(stderr, home, readErrs)
 	if asJSON {
@@ -125,7 +125,7 @@ func runScanTo(home string, extra []string, asJSON bool, stdout, stderr io.Write
 		}
 		enc.Encode(leaks)
 	} else {
-		printReportTo(stdout, home, leaks, scanned, size, len(readErrs), agentsOf(files), time.Since(start))
+		printReportTo(stdout, home, leaks, scanned, skipped, size, len(readErrs), agentsOf(files), time.Since(start))
 	}
 	if len(leaks) > 0 {
 		return 1
@@ -142,8 +142,12 @@ func printReadErrors(w io.Writer, home string, errs []ReadError) {
 	}
 }
 
-func printReportTo(w io.Writer, home string, leaks []*Leak, scanned int, size int64, unread int, agents string, took time.Duration) {
-	fmt.Fprintf(w, "Scanned %d files (%s) in %s\n%s\n\n", scanned, human(size), took.Round(100*time.Millisecond), agents)
+func printReportTo(w io.Writer, home string, leaks []*Leak, scanned, skipped int, size int64, unread int, agents string, took time.Duration) {
+	fmt.Fprintf(w, "Scanned %d files (%s) in %s\n%s\n", scanned, human(size), took.Round(100*time.Millisecond), agents)
+	if skipped > 0 {
+		fmt.Fprintf(w, "Skipped %d binary file(s)\n", skipped)
+	}
+	fmt.Fprintln(w)
 	if len(leaks) == 0 {
 		if unread > 0 {
 			fmt.Fprintf(w, "! No secrets found in the files read, but %d file(s) could not be read (see stderr).\n", unread)
